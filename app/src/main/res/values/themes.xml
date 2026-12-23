@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="icon_background">#1D3A8F</color>
+    <style name="Theme.TrueScanner" parent="android:Theme.Material.Light.NoActionBar" />
+</resources>
