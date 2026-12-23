@@ -19,6 +19,8 @@ android {
     }
     buildTypes {
         release {
+            // Signed with the debug key so it installs straight onto a phone. Google Play needs a key of your own.
+            signingConfig = signingConfigs.getByName("debug")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")

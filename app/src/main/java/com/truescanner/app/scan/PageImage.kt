@@ -106,7 +106,8 @@ object PageImage {
     fun importPicture(context: Context, uri: Uri, out: File) {
         val cr = context.contentResolver
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        cr.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) } ?: throw IOException("Cannot open picture")
+        // Measuring returns no picture, so only a missing stream means the file could not be opened.
+        (cr.openInputStream(uri) ?: throw IOException("Cannot open picture")).use { BitmapFactory.decodeStream(it, null, bounds) }
         if (bounds.outWidth <= 0) throw IOException("Not a picture")
         var sample = 1
         while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= MAX_SIDE) sample *= 2

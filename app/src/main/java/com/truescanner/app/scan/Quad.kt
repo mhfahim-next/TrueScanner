@@ -52,6 +52,12 @@ data class Quad(val tl: Pt, val tr: Pt, val br: Pt, val bl: Pt) {
         return ow to oh
     }
 
+    /** Pulled slightly towards the middle, to cut off the sliver of table that shows along a paper's edge. */
+    fun inset(by: Float): Quad {
+        val cx = points.map { it.x }.average().toFloat(); val cy = points.map { it.y }.average().toFloat()
+        return of(points.map { Pt(it.x + (cx - it.x) * by, it.y + (cy - it.y) * by) })
+    }
+
     /** Largest distance any corner has moved, as a fraction of the frame. */
     fun distanceTo(o: Quad): Float = points.zip(o.points).maxOf { (a, b) -> hypot(a.x - b.x, a.y - b.y) }
 

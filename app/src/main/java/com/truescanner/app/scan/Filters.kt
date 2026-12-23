@@ -27,8 +27,7 @@ object Filters {
 
     /**
      * Divides the page by an estimate of the bare paper under it, which cancels shadows and the
-     * yellow of indoor light. The estimate is made on a small copy with a wide window, so tinted
-     * boxes on a form keep their colour instead of being mistaken for paper.
+     * yellow of indoor light.
      */
     fun flatten(rgb: Mat): Mat {
         val s = 320.0 / maxOf(rgb.cols(), rgb.rows())
@@ -38,6 +37,7 @@ object Filters {
         Imgproc.morphologyEx(bg, bg, Imgproc.MORPH_CLOSE, k)
         k.release()
         Imgproc.medianBlur(bg, bg, 21)
+        fillTintedAreas(bg)
         Imgproc.GaussianBlur(bg, bg, Size(0.0, 0.0), 5.0)
         // Dark covers and photos are not paper; without a floor they would be blown out to white.
         Core.max(bg, Scalar(90.0, 90.0, 90.0), bg)
@@ -48,6 +48,42 @@ object Filters {
         return out
     }
 
+    /**
+     * A shadow dims paper but barely changes its hue; a printed pink box does the opposite. Areas whose
+     * hue differs from the sheet's are therefore not paper, and get the brightness of the paper around
+     * them. Without this, tinted boxes on forms would be bleached white along with the shadows.
+     */
+    private fun fillTintedAreas(bg: Mat) {
+        val lab = Mat()
+        Imgproc.cvtColor(bg, lab, Imgproc.COLOR_RGB2Lab)
+        val n = bg.rows() * bg.cols()
+        val px = ByteArray(n * 3).also { lab.get(0, 0, it) }
+        lab.release()
+        fun v(i: Int, c: Int) = px[i * 3 + c].toInt() and 255
+        val mid = IntArray(n) { v(it, 0) }.apply { sort() }[n / 2]
+        val bright = (0 until n).filter { v(it, 0) >= mid }
+        val a = bright.map { v(it, 1) }.sorted()[bright.size / 2]; val b = bright.map { v(it, 2) }.sorted()[bright.size / 2]
+        val paper = FloatArray(n) { if (kotlin.math.abs(v(it, 1) - a) < 6 && kotlin.math.abs(v(it, 2) - b) < 9) 1f else 0f }
+        val share = paper.sum() / n
+        // Mostly tinted means a photo or a coloured cover, where there is no paper to learn from.
+        if (share < .25f || share > .999f) return
+        val weight = Mat(bg.rows(), bg.cols(), CvType.CV_32FC1).also { it.put(0, 0, paper) }
+        val tinted = Mat(); Core.compare(weight, Scalar(0.5), tinted, Core.CMP_LT)
+        // Pixels at the rim of a box are a blend of box and paper, so they must not vote either.
+        val k = Imgproc.getStructuringElement(Imgproc.MORPH_ELLIPSE, Size(7.0, 7.0))
+        Imgproc.dilate(tinted, tinted, k); k.release()
+        weight.setTo(Scalar(0.0), tinted)
+        val w3 = Mat(); Core.merge(listOf(weight, weight, weight), w3)
+        val sum = Mat(); bg.convertTo(sum, CvType.CV_32FC3); Core.multiply(sum, w3, sum)
+        Imgproc.GaussianBlur(sum, sum, Size(0.0, 0.0), 24.0); Imgproc.GaussianBlur(w3, w3, Size(0.0, 0.0), 24.0)
+        val reached = Mat(); val one = Mat(); Core.extractChannel(w3, one, 0); Core.compare(one, Scalar(0.004), reached, Core.CMP_GT)
+        Core.max(w3, Scalar(1e-4, 1e-4, 1e-4), w3)
+        Core.divide(sum, w3, sum); sum.convertTo(sum, CvType.CV_8UC3)
+        Core.bitwise_and(tinted, reached, tinted)
+        sum.copyTo(bg, tinted)
+        listOf(weight, tinted, w3, sum, reached, one).forEach { it.release() }
+    }
+
     private fun enhance(rgb: Mat): Mat {
         val flat = flatten(rgb)
         curve(flat, black = 45.0, white = 236.0, gamma = 1.1)
@@ -55,7 +91,7 @@ object Filters {
         Imgproc.cvtColor(flat, hsv, Imgproc.COLOR_RGB2HSV)
         val ch = ArrayList<Mat>().also { Core.split(hsv, it) }
         // Subtracting first keeps the faint colour noise of plain paper from being boosted into blotches.
-        ch[1].convertTo(ch[1], -1, 1.45, -9.0)
+        ch[1].convertTo(ch[1], -1, 1.3, -8.0)
         Core.merge(ch, hsv)
         Imgproc.cvtColor(hsv, flat, Imgproc.COLOR_HSV2RGB)
         hsv.release(); ch.forEach { it.release() }

@@ -1,7 +1,6 @@
 package com.truescanner.app.scan
 
 import org.opencv.core.Core
-import org.opencv.core.CvType
 import org.opencv.core.Mat
 import org.opencv.core.MatOfInt
 import org.opencv.core.MatOfPoint
@@ -55,7 +54,7 @@ object EdgeDetector {
         (labCh + masks + listOf(small, lab, hsv, sat)).forEach { it.release() }
         if (bestScore < 0.28) return null
         return best?.let { q -> Quad.ordered(q.map { Pt((it.x / w).toFloat(), (it.y / h).toFloat()).clamp() }) }
-            ?.takeIf { it.isConvex() }
+            ?.takeIf { it.isConvex() }?.inset(.01f)
     }
 
     private fun edges(ch: Mat): List<Mat> = listOf(20.0 to 60.0, 50.0 to 130.0).map { (lo, hi) ->
@@ -163,15 +162,5 @@ object EdgeDetector {
         val b = ((d[i + 2].toInt() and 255) - (d[j + 2].toInt() and 255)).toDouble()
         // OpenCV stretches L to 0..255 but leaves a and b in natural units.
         return sqrt(l * l * 0.25 + (a * a + b * b) * 1.5)
-    }
-
-    /** Wraps one luminance plane from the camera preview, so live detection avoids a colour conversion. */
-    fun detectLuma(data: ByteArray, w: Int, h: Int): Quad? {
-        val g = Mat(h, w, CvType.CV_8UC1)
-        g.put(0, 0, data)
-        val rgb = Mat()
-        Imgproc.cvtColor(g, rgb, Imgproc.COLOR_GRAY2RGB)
-        g.release()
-        return detect(rgb).also { rgb.release() }
     }
 }
